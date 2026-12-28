@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14283f">
+  <meta name="description" content="SchaltSteck – Elektro-Materialzählung für Wohnungen.">
+  <title>SchaltSteck</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">⚡</div>
+        <div>
+          <div class="brand-name">SchaltSteck</div>
+          <div class="brand-subtitle">Elektro · Materialzählung</div>
+        </div>
+      </div>
+      <button id="newApartmentBtn" class="button button-new" type="button">＋ Neue Wohnung</button>
+    </header>
+
+    <main>
+      <section class="intro">
+        <p class="eyebrow">WOHNUNGSAUFNAHME</p>
+        <h1>Material einfach zählen.</h1>
+        <p class="intro-copy">Wohnungsdaten eintragen, Material zählen und am Ende einen PDF-Bericht erstellen.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="apartmentHeading">
+        <div class="section-heading">
+          <div class="section-icon">⌂</div>
+          <div>
+            <h2 id="apartmentHeading">Wohnungsdaten</h2>
+            <p>Für welchen Auftrag zählst du?</p>
+          </div>
+        </div>
+        <div class="form-grid">
+          <label class="field field-wide">
+            <span>Adresse</span>
+            <input id="address" type="text" autocomplete="street-address" placeholder="z. B. Musterstraße 12">
+          </label>
+          <label class="field">
+            <span>Wohnung / Lage</span>
+            <input id="location" type="text" placeholder="z. B. 2. OG links">
+          </label>
+          <label class="field">
+            <span>Name der Person</span>
+            <input id="person" type="text" autocomplete="name" placeholder="z. B. Max Mustermann">
+          </label>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="materialsHeading">
+        <div class="section-heading">
+          <div class="section-icon">▦</div>
+          <div>
+            <h2 id="materialsHeading">Materialliste</h2>
+            <p>Mit Plus und Minus die Stückzahl anpassen.</p>
+          </div>
+        </div>
+        <div id="standardMaterials" class="material-list"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="specialHeading">
+        <div class="section-heading">
+          <div class="section-icon">✚</div>
+          <div>
+            <h2 id="specialHeading">Sondermaterial</h2>
+            <p>Zusätzliche Materialien mit Modell oder Programm ergänzen.</p>
+          </div>
+        </div>
+        <div id="specialMaterials" class="special-list"></div>
+        <button id="addSpecialBtn" class="button button-outline button-add" type="button">
+          <span aria-hidden="true">＋</span> Sondermaterial hinzufügen
+        </button>
+      </section>
+
+      <section class="summary-panel" aria-live="polite">
+        <div>
+          <p class="summary-label">GESAMTSTÜCKZAHL</p>
+          <div class="summary-number"><span id="totalCount">0</span><small>Stück</small></div>
+        </div>
+        <div class="summary-breakdown">
+          <span><b id="standardTotal">0</b> Standard</span>
+          <span><b id="specialTotal">0</b> Sondermaterial</span>
+        </div>
+      </section>
+
+      <button id="pdfBtn" class="button button-primary button-pdf" type="button">
+        <span aria-hidden="true">▤</span> PDF-Materialliste erstellen
+      </button>
+      <p class="privacy-note">Deine Eingaben werden lokal in diesem Browser gespeichert. Sie werden nicht automatisch an GitHub übertragen.</p>
+    </main>
+
+    <footer>SchaltSteck <span>·</span> Einfach zählen. Sauber dokumentieren.</footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="resetDialog" class="confirm-dialog">
+    <form method="dialog">
+      <div class="dialog-symbol">↻</div>
+      <h2>Neue Wohnung beginnen?</h2>
+      <p>Die aktuellen Eingaben werden zurückgesetzt. Ein bereits heruntergeladener PDF-Bericht bleibt erhalten.</p>
+      <div class="dialog-actions">
+        <button class="button button-outline" value="cancel">Abbrechen</button>
+        <button id="confirmResetBtn" class="button button-danger" value="confirm">Zurücksetzen</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
