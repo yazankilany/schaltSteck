@@ -1,7 +1,7 @@
 const STANDARD_MATERIALS = [
   "Wechselschalter", "Serienschalter", "Steckdose", "Taster",
   "Kreuzschalter", "1-fach Rahmen", "2-fach Rahmen", "3-fach Rahmen",
-  "geräteanschlussdose", "TAE UP", "TAE AP", "TV UP", "TV AP"
+  "Geräteanschlussdose", "TAE UP", "TAE AP", "TV UP", "TV AP"
 ];
 
 const STORAGE_KEY = "schaltsteck-current-v1";
