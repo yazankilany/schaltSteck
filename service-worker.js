@@ -1,4 +1,4 @@
-const CACHE_NAME = "schaltsteck-v1";
+const CACHE_NAME = "schaltsteck-v2";
 const APP_FILES = [
   "./",
   "./index.html",
