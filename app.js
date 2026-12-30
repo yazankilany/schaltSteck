@@ -1,6 +1,6 @@
 const STANDARD_MATERIALS = [
-  "Wechselschalter", "Serienschalter", "Steckdose", "Taster",
-  "Kreuzschalter", "1-fach Rahmen", "2-fach Rahmen", "3-fach Rahmen",
+  "Wechselschalter", "Ausschalter", "Schalter mit Kontrollleuchte", "Serienschalter", "Kreuzschalter", "Taster",
+  "Taster mit kontrollleuchte", "Dimmer", "Steckdose", "1-fach Rahmen", "2-fach Rahmen", "3-fach Rahmen",
   "Geräteanschlussdose", "TAE UP", "TAE AP", "TV UP", "TV AP"
 ];
 
