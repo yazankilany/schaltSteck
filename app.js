@@ -159,7 +159,6 @@ function createPdf() {
 
   const details = [
     ["Adresse", address],
-    ["Wohnung / Lage", $("location").value.trim() || "–"],
     ["Name der Person", $("person").value.trim() || "–"],
     ["Datum", new Intl.DateTimeFormat("de-DE").format(new Date())]
   ];
