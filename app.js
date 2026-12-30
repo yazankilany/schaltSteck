@@ -1,320 +1,762 @@
-const STANDARD_MATERIALS = [
-  "Wechselschalter", "Ausschalter", "Schalter mit Kontrollleuchte", "Serienschalter", "Kreuzschalter", "Taster",
-  "Taster mit kontrollleuchte", "Dimmer", "Steckdose", "1-fach Rahmen", "2-fach Rahmen", "3-fach Rahmen",
-  "Geräteanschlussdose", "TAE UP", "TAE AP", "TV UP", "TV AP"
+
+"use strict";
+
+// ==========================================
+// SCHALTSTECK - MATERIAL COUNTING APP
+// ==========================================
+
+const STORAGE_KEY = "schaltsteck_data_v2";
+
+// 17 standard materials
+const DEFAULT_MATERIALS = [
+  "Wechselschalter",
+  "Ausschalter",
+  "Schalter mit Kontrollleuchte",
+  "Serienschalter",
+  "Kreuzschalter",
+  "Taster",
+  "Taster mit Kontrollleuchte",
+  "Dimmer",
+  "Steckdose",
+  "1-fach Rahmen",
+  "2-fach Rahmen",
+  "3-fach Rahmen",
+  "Geräteanschlussdose",
+  "TAE UP",
+  "TAE AP",
+  "TV UP",
+  "TV AP"
 ];
 
-const STORAGE_KEY = "schaltsteck-current-v1";
-const standardCounts = Object.fromEntries(STANDARD_MATERIALS.map(name => [name, 0]));
-let specialItems = [];
+// ==========================================
+// APP STATE
+// ==========================================
+
+let state = {
+  address: "",
+  person: "",
+  comment: "",
+  standard: DEFAULT_MATERIALS.map(name => ({
+    name,
+    quantity: 0
+  })),
+  special: []
+};
+
+// ==========================================
+// HTML ELEMENTS
+// ==========================================
+
+const addressInput = document.getElementById("address");
+const personInput = document.getElementById("person");
+const commentInput = document.getElementById("apartmentComment");
+
+const standardContainer =
+  document.getElementById("standardMaterials");
+
+const specialContainer =
+  document.getElementById("specialMaterials");
+
+const addSpecialBtn =
+  document.getElementById("addSpecialBtn");
+
+const newApartmentBtn =
+  document.getElementById("newApartmentBtn");
+
+const resetDialog =
+  document.getElementById("resetDialog");
+
+const totalCount =
+  document.getElementById("totalCount");
+
+const standardTotal =
+  document.getElementById("standardTotal");
+
+const specialTotal =
+  document.getElementById("specialTotal");
+
+const pdfBtn =
+  document.getElementById("pdfBtn");
+
+const toast =
+  document.getElementById("toast");
+
+// ==========================================
+// HELPERS
+// ==========================================
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+function createId() {
+  return Date.now().toString(36) +
+    Math.random().toString(36).slice(2, 8);
+}
+
 let toastTimer;
 
-const $ = id => document.getElementById(id);
-const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
-  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-}[char]));
-
 function showToast(message) {
-  const toast = $("toast");
+  if (!toast) return;
+
   toast.textContent = message;
   toast.classList.add("show");
+
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+
+  toastTimer = setTimeout(() => {
+    toast.classList.remove("show");
+  }, 2500);
 }
 
-function renderStandardMaterials() {
-  const host = $("standardMaterials");
-  host.innerHTML = "";
-  STANDARD_MATERIALS.forEach(name => {
-    const row = document.createElement("div");
-    row.className = "material-row";
-    row.innerHTML = `
-      <div class="material-name">${escapeHtml(name)}</div>
-      <div class="count-value" id="count-${STANDARD_MATERIALS.indexOf(name)}">${standardCounts[name]}</div>
-      <button class="counter-btn" type="button" aria-label="${escapeHtml(name)} eins weniger" data-material="${escapeHtml(name)}" data-change="-1">−</button>
-      <button class="counter-btn plus" type="button" aria-label="${escapeHtml(name)} eins mehr" data-material="${escapeHtml(name)}" data-change="1">+</button>
-    `;
-    host.appendChild(row);
-  });
-}
+// ==========================================
+// SAVE AND LOAD
+// ==========================================
 
-function renderSpecialMaterials() {
-  const host = $("specialMaterials");
-  host.innerHTML = "";
-  specialItems.forEach((item, index) => {
-    const card = document.createElement("div");
-    card.className = "special-card";
-    card.innerHTML = `
-      <div class="special-fields">
-        <label class="field">
-          <span>Materialname</span>
-          <input type="text" data-index="${index}" data-field="name" placeholder="z. B. Bewegungsmelder" value="${escapeHtml(item.name)}">
-        </label>
-        <label class="field">
-          <span>Modell / Programm (optional)</span>
-          <input type="text" data-index="${index}" data-field="model" placeholder="z. B. Busch-Jaeger 6819" value="${escapeHtml(item.model)}">
-        </label>
-      </div>
-      <div class="special-controls">
-        <span class="special-quantity">Menge: <b>${item.count}</b></span>
-        <button class="counter-btn" type="button" aria-label="Sondermaterial eins weniger" data-special-index="${index}" data-change="-1">−</button>
-        <button class="counter-btn plus" type="button" aria-label="Sondermaterial eins mehr" data-special-index="${index}" data-change="1">+</button>
-        <button class="remove-special" type="button" data-remove-index="${index}">Entfernen</button>
-      </div>
-    `;
-    host.appendChild(card);
-  });
-}
-
-function getTotals() {
-  const standard = Object.values(standardCounts).reduce((sum, count) => sum + count, 0);
-  const special = specialItems.reduce((sum, item) => sum + item.count, 0);
-  return { standard, special, total: standard + special };
-}
-
-function updateTotals() {
-  const totals = getTotals();
-  $("totalCount").textContent = totals.total;
-  $("standardTotal").textContent = totals.standard;
-  $("specialTotal").textContent = totals.special;
-  saveCurrent();
-}
-
-function saveCurrent() {
-  const state = {
-    address: $("address").value,
-    location: $("location").value,
-    person: $("person").value,
-    counts: standardCounts,
-    specialItems
-  };
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
-  catch (error) { console.warn("Lokales Speichern nicht möglich:", error); }
-}
-
-function loadCurrent() {
+function saveData() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(state)
+    );
+  } catch (error) {
+    console.error("Speichern fehlgeschlagen:", error);
+    showToast("Speichern fehlgeschlagen!");
+  }
+}
+
+function loadData() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+
     if (!saved) return;
-    $("address").value = saved.address || "";
-    $("location").value = saved.location || "";
-    $("person").value = saved.person || "";
-    STANDARD_MATERIALS.forEach(name => {
-      const value = Number(saved.counts?.[name] || 0);
-      standardCounts[name] = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+
+    const data = JSON.parse(saved);
+
+    state.address =
+      typeof data.address === "string" ? data.address : "";
+
+    state.person =
+      typeof data.person === "string" ? data.person : "";
+
+    state.comment =
+      typeof data.comment === "string" ? data.comment : "";
+
+    // Always use the current standard material list.
+    state.standard = DEFAULT_MATERIALS.map(name => {
+      const old = Array.isArray(data.standard)
+        ? data.standard.find(item => item.name === name)
+        : null;
+
+      return {
+        name,
+        quantity: Math.max(
+          0,
+          Math.floor(Number(old?.quantity) || 0)
+        )
+      };
     });
-    specialItems = Array.isArray(saved.specialItems)
-      ? saved.specialItems.map(item => ({
+
+    // Restore custom materials.
+    state.special = Array.isArray(data.special)
+      ? data.special.map(item => ({
+          id: item.id || createId(),
           name: String(item.name || ""),
           model: String(item.model || ""),
-          count: Math.max(0, Math.floor(Number(item.count) || 0))
+          quantity: Math.max(
+            0,
+            Math.floor(Number(item.quantity) || 0)
+          )
         }))
       : [];
+
   } catch (error) {
-    console.warn("Gespeicherte Eingaben konnten nicht geladen werden:", error);
+    console.error("Laden fehlgeschlagen:", error);
   }
 }
 
-function resetApartment() {
-  $("address").value = "";
-  $("location").value = "";
-  $("person").value = "";
-  STANDARD_MATERIALS.forEach(name => { standardCounts[name] = 0; });
-  specialItems = [];
-  renderStandardMaterials();
-  renderSpecialMaterials();
-  updateTotals();
-  showToast("Neue Wohnung ist bereit.");
+// ==========================================
+// RENDER STANDARD MATERIALS
+// ==========================================
+
+function renderStandardMaterials() {
+  standardContainer.innerHTML = state.standard.map(
+    (item, index) => `
+      <div class="material-row">
+        <div class="material-name">
+          ${escapeHTML(item.name)}
+        </div>
+
+        <div class="quantity-controls">
+          <button
+            type="button"
+            class="quantity-btn"
+            data-type="standard"
+            data-index="${index}"
+            data-action="minus"
+            aria-label="${escapeHTML(item.name)} verringern"
+          >−</button>
+
+          <span class="quantity-value">
+            ${item.quantity}
+          </span>
+
+          <button
+            type="button"
+            class="quantity-btn"
+            data-type="standard"
+            data-index="${index}"
+            data-action="plus"
+            aria-label="${escapeHTML(item.name)} erhöhen"
+          >+</button>
+        </div>
+      </div>
+    `
+  ).join("");
 }
 
-function createPdf() {
-  const address = $("address").value.trim();
-  if (!address) {
-    $("address").focus();
-    showToast("Bitte zuerst die Wohnungsadresse eingeben.");
+// ==========================================
+// RENDER SPECIAL MATERIALS
+// ==========================================
+
+function renderSpecialMaterials() {
+  if (state.special.length === 0) {
+    specialContainer.innerHTML = `
+      <p class="empty-special">
+        Noch kein Sondermaterial vorhanden.
+      </p>
+    `;
     return;
   }
-  if (!window.jspdf?.jsPDF) {
-    showToast("PDF-Bibliothek nicht geladen. Bitte Internetverbindung prüfen und Seite neu laden.");
+
+  specialContainer.innerHTML = state.special.map(
+    item => `
+      <div class="special-material-row"
+           data-id="${escapeHTML(item.id)}">
+
+        <div class="special-inputs">
+
+          <input
+            type="text"
+            class="special-name"
+            data-field="name"
+            data-id="${escapeHTML(item.id)}"
+            value="${escapeHTML(item.name)}"
+            placeholder="Materialname"
+            aria-label="Sondermaterial Name"
+          >
+
+          <input
+            type="text"
+            class="special-model"
+            data-field="model"
+            data-id="${escapeHTML(item.id)}"
+            value="${escapeHTML(item.model)}"
+            placeholder="Modell / Programm (optional)"
+            aria-label="Modell oder Programm"
+          >
+
+        </div>
+
+        <div class="special-actions">
+
+          <div class="quantity-controls">
+
+            <button
+              type="button"
+              class="quantity-btn"
+              data-type="special"
+              data-id="${escapeHTML(item.id)}"
+              data-action="minus"
+              aria-label="Menge verringern"
+            >−</button>
+
+            <span class="quantity-value">
+              ${item.quantity}
+            </span>
+
+            <button
+              type="button"
+              class="quantity-btn"
+              data-type="special"
+              data-id="${escapeHTML(item.id)}"
+              data-action="plus"
+              aria-label="Menge erhöhen"
+            >+</button>
+
+          </div>
+
+          <button
+            type="button"
+            class="delete-special"
+            data-action="delete"
+            data-id="${escapeHTML(item.id)}"
+            aria-label="Sondermaterial löschen"
+            title="Material löschen"
+          >🗑</button>
+
+        </div>
+      </div>
+    `
+  ).join("");
+}
+
+// ==========================================
+// UPDATE SUMMARY
+// ==========================================
+
+function updateSummary() {
+  const standardSum = state.standard.reduce(
+    (sum, item) => sum + item.quantity,
+    0
+  );
+
+  const specialSum = state.special.reduce(
+    (sum, item) => sum + item.quantity,
+    0
+  );
+
+  totalCount.textContent = standardSum + specialSum;
+  standardTotal.textContent = standardSum;
+  specialTotal.textContent = specialSum;
+}
+
+// ==========================================
+// RENDER EVERYTHING
+// ==========================================
+
+function renderApp() {
+  renderStandardMaterials();
+  renderSpecialMaterials();
+  updateSummary();
+}
+
+// ==========================================
+// QUANTITY BUTTONS
+// ==========================================
+
+document.addEventListener("click", event => {
+  const button = event.target.closest("button");
+
+  if (!button) return;
+
+  const action = button.dataset.action;
+
+  if (action === "plus" || action === "minus") {
+    const amount = action === "plus" ? 1 : -1;
+
+    if (button.dataset.type === "standard") {
+      const index = Number(button.dataset.index);
+      const item = state.standard[index];
+
+      if (item) {
+        item.quantity = Math.max(
+          0,
+          item.quantity + amount
+        );
+      }
+    }
+
+    if (button.dataset.type === "special") {
+      const item = state.special.find(
+        entry => entry.id === button.dataset.id
+      );
+
+      if (item) {
+        item.quantity = Math.max(
+          0,
+          item.quantity + amount
+        );
+      }
+    }
+
+    renderApp();
+    saveData();
+  }
+
+  if (action === "delete") {
+    const id = button.dataset.id;
+
+    state.special = state.special.filter(
+      item => item.id !== id
+    );
+
+    renderApp();
+    saveData();
+
+    showToast("Sondermaterial gelöscht.");
+  }
+});
+
+// ==========================================
+// ADD SPECIAL MATERIAL
+// ==========================================
+
+addSpecialBtn.addEventListener("click", () => {
+  state.special.push({
+    id: createId(),
+    name: "",
+    model: "",
+    quantity: 0
+  });
+
+  renderSpecialMaterials();
+  saveData();
+
+  const inputs = specialContainer.querySelectorAll(
+    ".special-name"
+  );
+
+  inputs[inputs.length - 1]?.focus();
+});
+
+// ==========================================
+// SPECIAL MATERIAL INPUTS
+// ==========================================
+
+specialContainer.addEventListener("input", event => {
+  const input = event.target.closest(
+    "input[data-field]"
+  );
+
+  if (!input) return;
+
+  const item = state.special.find(
+    entry => entry.id === input.dataset.id
+  );
+
+  if (!item) return;
+
+  item[input.dataset.field] = input.value;
+
+  saveData();
+});
+
+// ==========================================
+// APARTMENT INFORMATION
+// ==========================================
+
+addressInput.addEventListener("input", () => {
+  state.address = addressInput.value;
+  saveData();
+});
+
+personInput.addEventListener("input", () => {
+  state.person = personInput.value;
+  saveData();
+});
+
+if (commentInput) {
+  commentInput.addEventListener("input", () => {
+    state.comment = commentInput.value;
+    saveData();
+  });
+}
+
+// ==========================================
+// NEW APARTMENT
+// ==========================================
+
+newApartmentBtn.addEventListener("click", () => {
+  resetDialog.showModal();
+});
+
+resetDialog.addEventListener("close", () => {
+  if (resetDialog.returnValue !== "confirm") return;
+
+  // Clear apartment details.
+  state.address = "";
+  state.person = "";
+  state.comment = "";
+
+  // Reset standard quantities.
+  state.standard.forEach(item => {
+    item.quantity = 0;
+  });
+
+  // Keep custom material names and models,
+  // but reset their quantities.
+  state.special.forEach(item => {
+    item.quantity = 0;
+  });
+
+  addressInput.value = "";
+  personInput.value = "";
+
+  if (commentInput) {
+    commentInput.value = "";
+  }
+
+  renderApp();
+  saveData();
+
+  window.scrollTo({
+    top: 0,
+    behavior: "smooth"
+  });
+
+  showToast("Neue Wohnung wurde vorbereitet.");
+});
+
+// ==========================================
+// PDF EXPORT
+// ==========================================
+
+function createPDF() {
+  if (!window.jspdf || !window.jspdf.jsPDF) {
+    showToast("PDF-Bibliothek konnte nicht geladen werden.");
     return;
   }
 
   const { jsPDF } = window.jspdf;
-  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const doc = new jsPDF();
+
   const pageWidth = doc.internal.pageSize.getWidth();
-  const margin = 17;
-  const usableWidth = pageWidth - margin * 2;
+  const pageHeight = doc.internal.pageSize.getHeight();
+
+  const margin = 15;
+  const lineHeight = 7;
+
   let y = 20;
 
-  doc.setFillColor(20, 40, 63);
-  doc.roundedRect(margin, y, usableWidth, 25, 3, 3, "F");
-  doc.setTextColor(255, 255, 255);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(19);
-  doc.text("SchaltSteck", margin + 7, y + 10);
-  doc.setFontSize(10);
-  doc.setFont("helvetica", "normal");
-  doc.text("Materialliste", margin + 7, y + 18);
-  y += 34;
+  function checkPage(needed = 10) {
+    if (y + needed > pageHeight - 18) {
+      doc.addPage();
+      y = 20;
+    }
+  }
 
-  const details = [
-    ["Adresse", address],
-    ["Name der Person", $("person").value.trim() || "–"],
-    ["Datum", new Intl.DateTimeFormat("de-DE").format(new Date())]
-  ];
-  doc.setTextColor(35, 48, 62);
-  doc.setFontSize(10);
-  details.forEach(([label, value]) => {
+  function writeText(text, options = {}) {
+    const fontSize = options.fontSize || 10;
+    const maxWidth = pageWidth - margin * 2;
+
+    doc.setFontSize(fontSize);
+
+    const lines = doc.splitTextToSize(
+      String(text),
+      maxWidth
+    );
+
+    const height = lines.length * lineHeight;
+
+    checkPage(height);
+
+    doc.text(lines, margin, y);
+    y += height;
+  }
+
+  function writeSection(title) {
+    checkPage(18);
+
+    y += 4;
+
     doc.setFont("helvetica", "bold");
-    doc.text(`${label}:`, margin, y);
+    doc.setFontSize(13);
+    doc.text(title, margin, y);
+
+    y += 8;
+
+    doc.setDrawColor(190);
+    doc.line(margin, y, pageWidth - margin, y);
+
+    y += 7;
+
     doc.setFont("helvetica", "normal");
-    const wrapped = doc.splitTextToSize(value, usableWidth - 42);
-    doc.text(wrapped, margin + 42, y);
-    y += Math.max(7, wrapped.length * 5);
+  }
+
+  // Header
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(22);
+  doc.text("SchaltSteck", margin, y);
+
+  y += 8;
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
+  doc.text("Elektro - Materialzaehlung", margin, y);
+
+  y += 12;
+
+  // Apartment information
+  writeSection("Wohnungsdaten");
+
+  writeText("Adresse: " + (state.address || "-"));
+  writeText("Mitarbeiter/in: " + (state.person || "-"));
+  writeText(
+    "Datum: " + new Date().toLocaleDateString("de-DE")
+  );
+
+  // Standard materials
+  writeSection("Standardmaterial");
+
+  doc.setFont("helvetica", "bold");
+  doc.text("Material", margin, y);
+  doc.text("Stueck", pageWidth - margin - 10, y, {
+    align: "right"
   });
+
   y += 5;
 
-  const colX = [margin, margin + 83, margin + 145];
-  const colW = [83, 62, usableWidth - 145];
-  const drawHeader = () => {
-    doc.setFillColor(32, 61, 92);
-    doc.rect(margin, y, usableWidth, 10, "F");
-    doc.setTextColor(255, 255, 255);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(9);
-    doc.text("Material", colX[0] + 3, y + 6.5);
-    doc.text("Modell / Programm", colX[1] + 3, y + 6.5);
-    doc.text("Anzahl", colX[2] + 3, y + 6.5);
-    y += 10;
-  };
-  const ensureSpace = () => {
-    if (y > 270) {
-      doc.addPage();
-      y = 18;
-      drawHeader();
-    }
-  };
-
-  drawHeader();
-  const rows = [];
-  STANDARD_MATERIALS.forEach(name => {
-    if (standardCounts[name] > 0) rows.push([name, "–", String(standardCounts[name])]);
-  });
-  specialItems.forEach(item => {
-    if (item.name.trim() || item.model.trim() || item.count > 0) {
-      rows.push([item.name.trim() || "Sondermaterial", item.model.trim() || "–", String(item.count)]);
-    }
-  });
-
-  if (rows.length === 0) rows.push(["Keine Materialien eingetragen", "–", "0"]);
+  doc.line(margin, y, pageWidth - margin, y);
+  y += 6;
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  rows.forEach((row, index) => {
-    const nameLines = doc.splitTextToSize(row[0], colW[0] - 6);
-    const modelLines = doc.splitTextToSize(row[1], colW[1] - 6);
-    const lineCount = Math.max(nameLines.length, modelLines.length, 1);
-    const rowHeight = Math.max(9, lineCount * 4.5 + 4);
-    if (y + rowHeight > 280) {
-      doc.addPage();
-      y = 18;
-      drawHeader();
-    }
-    if (index % 2 === 0) {
-      doc.setFillColor(244, 247, 250);
-      doc.rect(margin, y, usableWidth, rowHeight, "F");
-    }
-    doc.setDrawColor(220, 226, 232);
-    doc.rect(margin, y, usableWidth, rowHeight);
-    doc.setTextColor(35, 48, 62);
-    doc.text(nameLines, colX[0] + 3, y + 5.5);
-    doc.text(modelLines, colX[1] + 3, y + 5.5);
-    doc.text(row[2], colX[2] + 3, y + 5.5);
-    y += rowHeight;
+
+  state.standard.forEach(item => {
+    checkPage(9);
+
+    doc.text(item.name, margin, y);
+
+    doc.text(
+      String(item.quantity),
+      pageWidth - margin - 10,
+      y,
+      { align: "right" }
+    );
+
+    y += 7;
   });
 
-  const totals = getTotals();
-  if (y + 13 > 280) { doc.addPage(); y = 18; }
-  doc.setFillColor(229, 235, 240);
-  doc.rect(margin, y, usableWidth, 11, "F");
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(20, 40, 63);
-  doc.text("GESAMT", margin + 3, y + 7);
-  doc.text(String(totals.total), colX[2] + 3, y + 7);
+  // Special materials
+  writeSection("Sondermaterial");
 
-  const safeName = address.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "Wohnung";
-  doc.save(`SchaltSteck_${safeName}_${new Date().toISOString().slice(0, 10)}.pdf`);
-  showToast("PDF wurde erstellt und heruntergeladen.");
-}
-
-$("standardMaterials").addEventListener("click", event => {
-  const button = event.target.closest("button[data-material]");
-  if (!button) return;
-  const name = button.dataset.material;
-  const change = Number(button.dataset.change);
-  standardCounts[name] = Math.max(0, standardCounts[name] + change);
-  const index = STANDARD_MATERIALS.indexOf(name);
-  $(`count-${index}`).textContent = standardCounts[name];
-  updateTotals();
-});
-
-$("specialMaterials").addEventListener("input", event => {
-  const input = event.target.closest("input[data-index]");
-  if (!input) return;
-  const item = specialItems[Number(input.dataset.index)];
-  if (!item) return;
-  item[input.dataset.field] = input.value;
-  saveCurrent();
-});
-
-$("specialMaterials").addEventListener("click", event => {
-  const counter = event.target.closest("button[data-special-index]");
-  if (counter) {
-    const item = specialItems[Number(counter.dataset.specialIndex)];
-    if (!item) return;
-    item.count = Math.max(0, item.count + Number(counter.dataset.change));
-    renderSpecialMaterials();
-    updateTotals();
-    return;
-  }
-  const remove = event.target.closest("button[data-remove-index]");
-  if (remove) {
-    specialItems.splice(Number(remove.dataset.removeIndex), 1);
-    renderSpecialMaterials();
-    updateTotals();
-  }
-});
-
-$("addSpecialBtn").addEventListener("click", () => {
-  specialItems.push({ name: "", model: "", count: 0 });
-  renderSpecialMaterials();
-  updateTotals();
-  const inputs = $("specialMaterials").querySelectorAll("input");
-  inputs[inputs.length - 2]?.focus();
-});
-
-["address", "location", "person"].forEach(id => {
-  $(id).addEventListener("input", saveCurrent);
-});
-
-$("pdfBtn").addEventListener("click", createPdf);
-$("newApartmentBtn").addEventListener("click", () => $("resetDialog").showModal());
-$("confirmResetBtn").addEventListener("click", event => {
-  event.preventDefault();
-  $("resetDialog").close();
-  resetApartment();
-});
-
-loadCurrent();
-renderStandardMaterials();
-renderSpecialMaterials();
-updateTotals();
-
-if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./service-worker.js").catch(error => {
-      console.warn("Offline-Unterstützung konnte nicht aktiviert werden:", error);
+  if (state.special.length === 0) {
+    writeText("Kein Sondermaterial eingetragen.");
+  } else {
+    doc.setFont("helvetica", "bold");
+    doc.text("Material / Modell", margin, y);
+    doc.text("Stueck", pageWidth - margin - 10, y, {
+      align: "right"
     });
-  });
+
+    y += 5;
+    doc.line(margin, y, pageWidth - margin, y);
+    y += 6;
+
+    doc.setFont("helvetica", "normal");
+
+    state.special.forEach(item => {
+      const label = item.name || "Unbenanntes Material";
+      const model = item.model
+        ? " - " + item.model
+        : "";
+
+      const lines = doc.splitTextToSize(
+        label + model,
+        pageWidth - margin * 2 - 30
+      );
+
+      const height = Math.max(7, lines.length * 5);
+
+      checkPage(height + 2);
+
+      doc.text(lines, margin, y);
+
+      doc.text(
+        String(item.quantity),
+        pageWidth - margin - 10,
+        y,
+        { align: "right" }
+      );
+
+      y += height;
+    });
+  }
+
+  // Summary
+  const standardSum = state.standard.reduce(
+    (sum, item) => sum + item.quantity,
+    0
+  );
+
+  const specialSum = state.special.reduce(
+    (sum, item) => sum + item.quantity,
+    0
+  );
+
+  checkPage(25);
+
+  y += 5;
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(12);
+
+  doc.text(
+    "Gesamtstueckzahl: " + (standardSum + specialSum),
+    margin,
+    y
+  );
+
+  y += 8;
+
+  doc.setFontSize(10);
+
+  doc.text(
+    "Standard: " + standardSum +
+    " | Sondermaterial: " + specialSum,
+    margin,
+    y
+  );
+
+  // Comments
+  if (state.comment.trim()) {
+    writeSection("Bemerkungen / Kommentar");
+    writeText(state.comment);
+  }
+
+  // Footer on all pages
+  const pageCount = doc.internal.getNumberOfPages();
+
+  for (let page = 1; page <= pageCount; page++) {
+    doc.setPage(page);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+
+    doc.text(
+      "SchaltSteck - Materialzaehlung",
+      margin,
+      pageHeight - 10
+    );
+
+    doc.text(
+      "Seite " + page + " / " + pageCount,
+      pageWidth - margin,
+      pageHeight - 10,
+      { align: "right" }
+    );
+  }
+
+  // Safe filename
+  const safeAddress = (state.address || "Wohnung")
+    .replace(/[^\p{L}\p{N}-]+/gu, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 60);
+
+  doc.save("SchaltSteck_" + safeAddress + ".pdf");
+
+  showToast("PDF wurde erstellt.");
 }
+
+pdfBtn.addEventListener("click", createPDF);
+
+// ==========================================
+// INITIALIZE APP
+// ==========================================
+
+loadData();
+
+addressInput.value = state.address;
+personInput.value = state.person;
+
+if (commentInput) {
+  commentInput.value = state.comment;
+}
+
+renderApp();
